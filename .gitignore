@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Next.js build output & static export
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Auto-copied MediaPipe WASM binaries (generated on predev / prebuild)
+public/mediapipe/wasm/
+
+# Local environment files
+.env
+.env*.local
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

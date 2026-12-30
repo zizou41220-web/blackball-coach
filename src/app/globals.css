@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-inter: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body {
+  background-color: #090c0b;
+  color: #f1f5f9;
+  font-family: var(--font-inter);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+@layer components {
+  .card-surface {
+    @apply rounded-2xl border border-anthracite-700/80 bg-anthracite-900/90 shadow-lg shadow-black/30 backdrop-blur-sm;
+  }
+
+  .card-felt {
+    @apply rounded-2xl border border-felt-700/70 bg-gradient-to-br from-felt-900/90 via-anthracite-900 to-anthracite-900 shadow-lg shadow-black/40;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-cuegold-500 px-4 py-2.5 text-sm font-semibold text-anthracite-950 transition hover:bg-cuegold-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-anthracite-700 bg-anthracite-800 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-felt-600 hover:bg-felt-900/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .badge-good {
+    @apply border-emerald-500/40 bg-emerald-500/15 text-emerald-300;
+  }
+
+  .badge-warning {
+    @apply border-amber-400/40 bg-amber-400/15 text-amber-200;
+  }
+
+  .badge-critical {
+    @apply border-rose-500/40 bg-rose-500/15 text-rose-300;
+  }
+}
+
+/* Custom subtle range input for video timeline */
+input[type='range'].cue-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].cue-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: #24302d;
+}
+
+input[type='range'].cue-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -5px;
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: #e6b84c;
+  border: 2px solid #090c0b;
+  box-shadow: 0 0 0 2px rgba(230, 184, 76, 0.35);
+}
+
+input[type='range'].cue-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: #24302d;
+}
+
+input[type='range'].cue-slider::-moz-range-thumb {
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: #e6b84c;
+  border: 2px solid #090c0b;
+}
