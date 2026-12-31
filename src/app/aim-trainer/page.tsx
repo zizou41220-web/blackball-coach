@@ -28,6 +28,7 @@ import {
   TABLE_WIDTH,
   clampBallPosition,
   computeAimSolution,
+  findBestPlayablePocket,
   generateQuizShot,
 } from '@/lib/aimMath';
 import { recordAimQuizAnswer } from '@/lib/storage';
@@ -63,6 +64,10 @@ export default function AimTrainerPage() {
   const solution = useMemo(
     () => computeAimSolution(cueBall, objectBall, pocketId),
     [cueBall, objectBall, pocketId]
+  );
+  const bestPlayablePocket = useMemo(
+    () => (solution.isImpossible ? findBestPlayablePocket(cueBall, objectBall) : null),
+    [solution.isImpossible, cueBall, objectBall]
   );
 
   const quizRevealed = mode === 'quiz' && quizGuess !== null;
@@ -307,55 +312,94 @@ export default function AimTrainerPage() {
               })}
 
               {/* Guide lines (hidden during unanswered quiz) */}
-              {!hideSolution && (
-                <>
-                  {/* Object ball -> Pocket potting line */}
-                  <line
-                    x1={objectBall.x}
-                    y1={objectBall.y}
-                    x2={solution.pocket.position.x}
-                    y2={solution.pocket.position.y}
-                    stroke="#34d399"
-                    strokeWidth="2.5"
-                    strokeDasharray="8 6"
-                    strokeOpacity="0.88"
-                  />
-
-                  {/* Cue ball -> Ghost ball aiming line */}
-                  <line
-                    x1={cueBall.x}
-                    y1={cueBall.y}
-                    x2={solution.ghostBall.x}
-                    y2={solution.ghostBall.y}
-                    stroke={solution.isImpossible ? '#f87171' : '#f5cf65'}
-                    strokeWidth="2.5"
-                    strokeDasharray="6 4"
-                    strokeOpacity="0.92"
-                  />
-
-                  {/* Ghost ball (same reduced size as the Blackball cue ball: 47.6 mm) */}
-                  {(showGhost || quizRevealed) && (
-                    <g>
-                      <circle
-                        cx={solution.ghostBall.x}
-                        cy={solution.ghostBall.y}
-                        r={CUE_BALL_RADIUS}
-                        fill="#ffffff"
-                        fillOpacity="0.22"
-                        stroke={solution.isImpossible ? '#f87171' : '#f5cf65'}
-                        strokeWidth="2"
-                        strokeDasharray="4 3"
+              {!hideSolution &&
+                (solution.isImpossible ? (
+                  <>
+                    {/* Show potting line only as a subtle red dashed reference; never draw cue->ghost through the object ball */}
+                    <line
+                      x1={objectBall.x}
+                      y1={objectBall.y}
+                      x2={solution.pocket.position.x}
+                      y2={solution.pocket.position.y}
+                      stroke="#f87171"
+                      strokeWidth="2"
+                      strokeDasharray="6 6"
+                      strokeOpacity="0.6"
+                    />
+                    <g pointerEvents="none">
+                      <rect
+                        x={TABLE_WIDTH / 2 - 148}
+                        y={RAIL_MARGIN + 14}
+                        width="296"
+                        height="28"
+                        rx="14"
+                        fill="#090c0b"
+                        fillOpacity="0.86"
+                        stroke="#f87171"
+                        strokeOpacity="0.55"
+                        strokeWidth="1.2"
                       />
-                      <circle
-                        cx={solution.ghostBall.x}
-                        cy={solution.ghostBall.y}
-                        r="2.5"
-                        fill="#f5cf65"
-                      />
+                      <text
+                        x={TABLE_WIDTH / 2}
+                        y={RAIL_MARGIN + 32}
+                        textAnchor="middle"
+                        fill="#fda4af"
+                        fontSize="12"
+                        fontWeight="700"
+                      >
+                        Coup direct impossible (angle &gt; 80°)
+                      </text>
                     </g>
-                  )}
-                </>
-              )}
+                  </>
+                ) : (
+                  <>
+                    {/* Object ball -> Pocket potting line */}
+                    <line
+                      x1={objectBall.x}
+                      y1={objectBall.y}
+                      x2={solution.pocket.position.x}
+                      y2={solution.pocket.position.y}
+                      stroke="#34d399"
+                      strokeWidth="2.5"
+                      strokeDasharray="8 6"
+                      strokeOpacity="0.88"
+                    />
+
+                    {/* Cue ball -> Ghost ball aiming line */}
+                    <line
+                      x1={cueBall.x}
+                      y1={cueBall.y}
+                      x2={solution.ghostBall.x}
+                      y2={solution.ghostBall.y}
+                      stroke="#f5cf65"
+                      strokeWidth="2.5"
+                      strokeDasharray="6 4"
+                      strokeOpacity="0.92"
+                    />
+
+                    {/* Ghost ball (same reduced size as the Blackball cue ball: 47.6 mm) */}
+                    {(showGhost || quizRevealed) && (
+                      <g>
+                        <circle
+                          cx={solution.ghostBall.x}
+                          cy={solution.ghostBall.y}
+                          r={CUE_BALL_RADIUS}
+                          fill="#ffffff"
+                          fillOpacity="0.22"
+                          stroke="#f5cf65"
+                          strokeWidth="2"
+                          strokeDasharray="4 3"
+                        />
+                        <circle
+                          cx={solution.ghostBall.x}
+                          cy={solution.ghostBall.y}
+                          r="2.5"
+                          fill="#f5cf65"
+                        />
+                      </g>
+                    )}
+                  </>
+                ))}
 
               {/* Subtle cue->object line during quiz so user can gauge angle */}
               {hideSolution && (
@@ -554,9 +598,21 @@ export default function AimTrainerPage() {
               </div>
 
               {solution.isImpossible && solution.impossibleReason && (
-                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-                  {solution.impossibleReason}
-                </p>
+                <div className="space-y-2.5">
+                  <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+                    {solution.impossibleReason}
+                  </p>
+                  {bestPlayablePocket && (
+                    <button
+                      type="button"
+                      onClick={() => setPocketId(bestPlayablePocket.id)}
+                      className="btn-gold w-full text-xs"
+                    >
+                      Viser la poche jouable ({bestPlayablePocket.label})
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-400">

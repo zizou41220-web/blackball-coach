@@ -31,11 +31,16 @@ export function FirstPersonAimView({
         <p className="text-xs font-semibold uppercase tracking-wider text-cuegold-400">
           Vue subjective (derrière la blanche)
         </p>
-        {!hidden && (
-          <span className="rounded-md bg-felt-900 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-            Recouvrement {solution.overlapPercent} %
-          </span>
-        )}
+        {!hidden &&
+          (solution.isImpossible ? (
+            <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
+              Coup impossible
+            </span>
+          ) : (
+            <span className="rounded-md bg-felt-900 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+              Recouvrement {solution.overlapPercent} %
+            </span>
+          ))}
       </div>
 
       <div className="relative overflow-hidden rounded-lg border border-felt-800 bg-gradient-to-b from-anthracite-950 via-felt-950 to-felt-900">
@@ -58,6 +63,22 @@ export function FirstPersonAimView({
               </text>
               <text x={cx} y={height / 2 + 16} textAnchor="middle" fill="#64748b" fontSize="11">
                 Choisissez la bonne fraction ci-dessous
+              </text>
+            </g>
+          ) : solution.isImpossible ? (
+            <g>
+              <text
+                x={cx}
+                y={height / 2 - 6}
+                textAnchor="middle"
+                fill="#fda4af"
+                fontSize="13.5"
+                fontWeight="700"
+              >
+                Coup direct impossible
+              </text>
+              <text x={cx} y={height / 2 + 15} textAnchor="middle" fill="#cbd5e1" fontSize="10.5">
+                La bille cible bloque l’accès au point d’impact (angle &gt; 80°)
               </text>
             </g>
           ) : (

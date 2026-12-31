@@ -175,29 +175,55 @@ export function computeAimSolution(
 
   const impossibleReason =
     cutAngleDeg > 80
-      ? 'Angle supérieur à 80° (bille masquée ou impossible à pousser directement).'
+      ? 'Angle supérieur à 80° (la bille cible bloque l’accès au point d’impact).'
       : ghostOutOfBounds
         ? 'La bille fantôme sort des limites du tapis.'
         : undefined;
 
   const isImpossible = Boolean(impossibleReason);
+  const safeOverlapPercent =
+    isImpossible || cutAngleDeg >= 90 ? 0 : overlapPercent;
+  const safeLateralOffsetRatio =
+    isImpossible || cutAngleDeg >= 90 ? 0 : lateralOffsetRatio;
 
   return {
     pocket,
     ghostBall,
     cutAngleDeg: Math.round(cutAngleDeg * 10) / 10,
-    overlapPercent,
+    overlapPercent: safeOverlapPercent,
     fraction,
-    fractionLabel: meta.label,
-    approxAngleLabel: meta.approxAngle,
-    cutSide,
-    lateralOffsetRatio,
+    fractionLabel: isImpossible ? 'Coup impossible' : meta.label,
+    approxAngleLabel: isImpossible ? 'Impossible' : meta.approxAngle,
+    cutSide: isImpossible ? 'center' : cutSide,
+    lateralOffsetRatio: safeLateralOffsetRatio,
     isImpossible,
     impossibleReason,
     visualCueText: buildVisualCueText(fraction, cutSide, isImpossible),
     objectToPocketDir,
     cueToGhostDir,
   };
+}
+
+/**
+ * Finds the playable pocket (!isImpossible) with the smallest cut angle
+ * for the given cue and object ball positions.
+ */
+export function findBestPlayablePocket(
+  cueBall: Point2D,
+  objectBall: Point2D
+): PocketDefinition | null {
+  let bestPocket: PocketDefinition | null = null;
+  let bestAngle = Infinity;
+
+  for (const pocket of POCKETS) {
+    const sol = computeAimSolution(cueBall, objectBall, pocket.id);
+    if (!sol.isImpossible && sol.cutAngleDeg < bestAngle) {
+      bestAngle = sol.cutAngleDeg;
+      bestPocket = pocket;
+    }
+  }
+
+  return bestPocket;
 }
 
 export function clampBallPosition(
