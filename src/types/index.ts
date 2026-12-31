@@ -126,6 +126,7 @@ export interface PoseFrameSample {
 export type AimFraction = '1/1' | '3/4' | '1/2' | '1/4' | 'thin';
 export type QuizFraction = '1/1' | '3/4' | '1/2' | '1/4';
 export type PocketId = 'TL' | 'TC' | 'TR' | 'BL' | 'BC' | 'BR';
+export type CushionId = 'top' | 'bottom' | 'left' | 'right';
 
 export interface Point2D {
   x: number;
@@ -154,6 +155,10 @@ export interface AimSolution {
   visualCueText: string;
   objectToPocketDir: Point2D;
   cueToGhostDir: Point2D;
+  isBankShot?: boolean;
+  bankCushion?: CushionId;
+  bankCushionLabel?: string;
+  bankBouncePoint?: Point2D;
 }
 
 export interface Drill {

@@ -37,9 +37,16 @@ export function FirstPersonAimView({
               Coup impossible
             </span>
           ) : (
-            <span className="rounded-md bg-felt-900 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-              Recouvrement {solution.overlapPercent} %
-            </span>
+            <div className="flex items-center gap-1.5">
+              {solution.isBankShot && (
+                <span className="rounded-md border border-cuegold-500/40 bg-cuegold-500/15 px-2 py-0.5 text-[11px] font-semibold text-cuegold-400">
+                  1 bande
+                </span>
+              )}
+              <span className="rounded-md bg-felt-900 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                Recouvrement {solution.overlapPercent} %
+              </span>
+            </div>
           ))}
       </div>
 

@@ -1,6 +1,7 @@
 import type {
   AimFraction,
   AimSolution,
+  CushionId,
   PocketDefinition,
   PocketId,
   Point2D,
@@ -224,6 +225,172 @@ export function findBestPlayablePocket(
   }
 
   return bestPocket;
+}
+
+const CUSHION_LABELS: Record<CushionId, string> = {
+  top: 'Bande haute',
+  bottom: 'Bande basse',
+  left: 'Bande gauche',
+  right: 'Bande droite',
+};
+
+function pointToSegmentDistance(p: Point2D, a: Point2D, b: Point2D): number {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-6) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / lenSq));
+  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
+}
+
+/**
+ * Computes the best single-cushion bank shot (doublé 1 bande) by mirroring
+ * the target pocket across each of the 4 cushions.
+ */
+export function computeBankShotSolution(
+  cueBall: Point2D,
+  objectBall: Point2D,
+  pocketId: PocketId,
+  objectRadius: number = OBJECT_BALL_RADIUS,
+  cueRadius: number = CUE_BALL_RADIUS
+): AimSolution | null {
+  const pocket = getPocketById(pocketId);
+  const contactDist = objectRadius + cueRadius;
+
+  const minRailX = RAIL_MARGIN + objectRadius;
+  const maxRailX = TABLE_WIDTH - RAIL_MARGIN - objectRadius;
+  const minRailY = RAIL_MARGIN + objectRadius;
+  const maxRailY = TABLE_HEIGHT - RAIL_MARGIN - objectRadius;
+
+  const cushions: {
+    id: CushionId;
+    axis: 'x' | 'y';
+    coord: number;
+  }[] = [
+    { id: 'top', axis: 'y', coord: minRailY },
+    { id: 'bottom', axis: 'y', coord: maxRailY },
+    { id: 'left', axis: 'x', coord: minRailX },
+    { id: 'right', axis: 'x', coord: maxRailX },
+  ];
+
+  let bestSolution: AimSolution | null = null;
+  let bestScore = Infinity;
+
+  for (const c of cushions) {
+    // Mirror target pocket across the cushion rebound line
+    const mirrored: Point2D =
+      c.axis === 'x'
+        ? { x: 2 * c.coord - pocket.position.x, y: pocket.position.y }
+        : { x: pocket.position.x, y: 2 * c.coord - pocket.position.y };
+
+    const denom =
+      c.axis === 'x' ? mirrored.x - objectBall.x : mirrored.y - objectBall.y;
+    if (Math.abs(denom) < 1e-4) continue;
+
+    const t =
+      c.axis === 'x'
+        ? (c.coord - objectBall.x) / denom
+        : (c.coord - objectBall.y) / denom;
+    if (t <= 0 || t >= 1) continue;
+
+    const bouncePoint: Point2D = {
+      x: objectBall.x + t * (mirrored.x - objectBall.x),
+      y: objectBall.y + t * (mirrored.y - objectBall.y),
+    };
+
+    // Ensure bounce lies on playable cushion away from corner and middle pocket jaws
+    if (c.axis === 'x') {
+      const clearOfCorners =
+        bouncePoint.y >= RAIL_MARGIN + 34 && bouncePoint.y <= TABLE_HEIGHT - RAIL_MARGIN - 34;
+      if (!clearOfCorners) continue;
+    } else {
+      const clearOfCorners =
+        bouncePoint.x >= RAIL_MARGIN + 34 && bouncePoint.x <= TABLE_WIDTH - RAIL_MARGIN - 34;
+      const clearOfMiddle = Math.abs(bouncePoint.x - TABLE_WIDTH / 2) >= 24;
+      if (!clearOfCorners || !clearOfMiddle) continue;
+    }
+
+    const distToBounce = Math.hypot(bouncePoint.x - objectBall.x, bouncePoint.y - objectBall.y);
+    const distFromBounceToPocket = Math.hypot(
+      pocket.position.x - bouncePoint.x,
+      pocket.position.y - bouncePoint.y
+    );
+    if (distToBounce < objectRadius * 2.2 || distFromBounceToPocket < objectRadius * 2.2) {
+      continue;
+    }
+
+    const objectToBounceDir = normalize({
+      x: bouncePoint.x - objectBall.x,
+      y: bouncePoint.y - objectBall.y,
+    });
+    const ghostBall: Point2D = {
+      x: objectBall.x - objectToBounceDir.x * contactDist,
+      y: objectBall.y - objectToBounceDir.y * contactDist,
+    };
+
+    const ghostOutOfBounds =
+      ghostBall.x < RAIL_MARGIN + cueRadius * 0.4 ||
+      ghostBall.x > TABLE_WIDTH - RAIL_MARGIN - cueRadius * 0.4 ||
+      ghostBall.y < RAIL_MARGIN + cueRadius * 0.4 ||
+      ghostBall.y > TABLE_HEIGHT - RAIL_MARGIN - cueRadius * 0.4;
+    if (ghostOutOfBounds) continue;
+
+    const cueToGhostDir = normalize({
+      x: ghostBall.x - cueBall.x,
+      y: ghostBall.y - cueBall.y,
+    });
+
+    const cosTheta = Math.max(-1, Math.min(1, dot(cueToGhostDir, objectToBounceDir)));
+    const cutAngleRad = Math.acos(cosTheta);
+    const cutAngleDeg = (cutAngleRad * 180) / Math.PI;
+    if (cutAngleDeg > 75) continue;
+
+    const cueToObject = normalize({
+      x: objectBall.x - cueBall.x,
+      y: objectBall.y - cueBall.y,
+    });
+    const cr = cross(cueToGhostDir, cueToObject);
+    const absSin = Math.sin(cutAngleRad);
+    const cutSide: 'center' | 'left' | 'right' =
+      cutAngleDeg <= 3 ? 'center' : cr >= 0 ? 'left' : 'right';
+    const lateralOffsetRatio =
+      cutSide === 'center' ? 0 : cutSide === 'right' ? absSin : -absSin;
+    const overlapPercent = Math.round(Math.max(0, Math.min(1, 1 - absSin)) * 100);
+    const fraction = angleToFraction(cutAngleDeg);
+    const meta = FRACTION_META[fraction];
+    const bankCushionLabel = CUSHION_LABELS[c.id];
+
+    const returnBlocked =
+      pointToSegmentDistance(cueBall, bouncePoint, pocket.position) <
+      objectRadius + cueRadius;
+    const candidateScore = cutAngleDeg + (returnBlocked ? 100 : 0);
+
+    if (candidateScore < bestScore) {
+      bestScore = candidateScore;
+      const baseCueText = buildVisualCueText(fraction, cutSide, false);
+      bestSolution = {
+        pocket,
+        ghostBall,
+        cutAngleDeg: Math.round(cutAngleDeg * 10) / 10,
+        overlapPercent,
+        fraction,
+        fractionLabel: meta.label,
+        approxAngleLabel: meta.approxAngle,
+        cutSide,
+        lateralOffsetRatio,
+        isImpossible: false,
+        visualCueText: `Doublé (${bankCushionLabel}) — ${baseCueText}`,
+        objectToPocketDir: objectToBounceDir,
+        cueToGhostDir,
+        isBankShot: true,
+        bankCushion: c.id,
+        bankCushionLabel,
+        bankBouncePoint: bouncePoint,
+      };
+    }
+  }
+
+  return bestSolution;
 }
 
 export function clampBallPosition(

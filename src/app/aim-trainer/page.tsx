@@ -28,6 +28,7 @@ import {
   TABLE_WIDTH,
   clampBallPosition,
   computeAimSolution,
+  computeBankShotSolution,
   findBestPlayablePocket,
   generateQuizShot,
 } from '@/lib/aimMath';
@@ -45,6 +46,7 @@ type DragTarget = 'cue' | 'object' | null;
 
 export default function AimTrainerPage() {
   const [mode, setMode] = useState<'free' | 'quiz'>('free');
+  const [shotType, setShotType] = useState<'direct' | 'bank'>('direct');
   const [cueBall, setCueBall] = useState<Point2D>(DEFAULT_CUE_BALL);
   const [objectBall, setObjectBall] = useState<Point2D>(DEFAULT_OBJECT_BALL);
   const [pocketId, setPocketId] = useState<PocketId>(DEFAULT_POCKET);
@@ -61,13 +63,34 @@ export default function AimTrainerPage() {
   });
 
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const solution = useMemo(
+  const directSolution = useMemo(
     () => computeAimSolution(cueBall, objectBall, pocketId),
     [cueBall, objectBall, pocketId]
   );
+  const bankSolution = useMemo(
+    () => computeBankShotSolution(cueBall, objectBall, pocketId),
+    [cueBall, objectBall, pocketId]
+  );
+  const isBankActive = mode === 'free' && shotType === 'bank';
+  const solution = useMemo(() => {
+    if (!isBankActive) return directSolution;
+    if (bankSolution) return bankSolution;
+    return {
+      ...directSolution,
+      isImpossible: true,
+      fractionLabel: 'Doublé indisponible',
+      approxAngleLabel: 'Impossible',
+      overlapPercent: 0,
+      lateralOffsetRatio: 0,
+      impossibleReason:
+        'Aucun doublé simple (1 bande) n’est jouable vers cette poche depuis cette position.',
+      visualCueText:
+        'Aucun doublé simple (1 bande) n’est jouable : déplacez une bille ou changez de poche.',
+    };
+  }, [isBankActive, bankSolution, directSolution]);
   const bestPlayablePocket = useMemo(
-    () => (solution.isImpossible ? findBestPlayablePocket(cueBall, objectBall) : null),
-    [solution.isImpossible, cueBall, objectBall]
+    () => (directSolution.isImpossible ? findBestPlayablePocket(cueBall, objectBall) : null),
+    [directSolution.isImpossible, cueBall, objectBall]
   );
 
   const quizRevealed = mode === 'quiz' && quizGuess !== null;
@@ -117,6 +140,7 @@ export default function AimTrainerPage() {
 
   const switchMode = (next: 'free' | 'quiz') => {
     setMode(next);
+    setShotType('direct');
     if (next === 'quiz') {
       loadNewQuizShot();
     } else {
@@ -140,6 +164,7 @@ export default function AimTrainerPage() {
   };
 
   const resetFree = () => {
+    setShotType('direct');
     setCueBall(DEFAULT_CUE_BALL);
     setObjectBall(DEFAULT_OBJECT_BALL);
     setPocketId(DEFAULT_POCKET);
@@ -194,7 +219,31 @@ export default function AimTrainerPage() {
                 : 'Observez l’angle entre la blanche, la rouge et la poche éclairée en or.'}
             </span>
             {mode === 'free' && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-anthracite-700 bg-anthracite-950 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setShotType('direct')}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      shotType === 'direct'
+                        ? 'bg-felt-800 text-cuegold-400'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Tir direct
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShotType('bank')}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      shotType === 'bank'
+                        ? 'bg-felt-800 text-cuegold-400'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Doublé (1 bande)
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowGhost((v) => !v)}
@@ -347,23 +396,63 @@ export default function AimTrainerPage() {
                         fontSize="12"
                         fontWeight="700"
                       >
-                        Coup direct impossible (angle &gt; 80°)
+                        {isBankActive ? 'Aucun doublé 1 bande disponible' : 'Coup direct impossible (angle > 80°)'}
                       </text>
                     </g>
                   </>
                 ) : (
                   <>
-                    {/* Object ball -> Pocket potting line */}
-                    <line
-                      x1={objectBall.x}
-                      y1={objectBall.y}
-                      x2={solution.pocket.position.x}
-                      y2={solution.pocket.position.y}
-                      stroke="#34d399"
-                      strokeWidth="2.5"
-                      strokeDasharray="8 6"
-                      strokeOpacity="0.88"
-                    />
+                    {/* Object ball -> Bounce -> Pocket (bank shot) OR direct potting line */}
+                    {solution.isBankShot && solution.bankBouncePoint ? (
+                      <>
+                        <line
+                          x1={objectBall.x}
+                          y1={objectBall.y}
+                          x2={solution.bankBouncePoint.x}
+                          y2={solution.bankBouncePoint.y}
+                          stroke="#34d399"
+                          strokeWidth="2.5"
+                          strokeDasharray="8 6"
+                          strokeOpacity="0.9"
+                        />
+                        <line
+                          x1={solution.bankBouncePoint.x}
+                          y1={solution.bankBouncePoint.y}
+                          x2={solution.pocket.position.x}
+                          y2={solution.pocket.position.y}
+                          stroke="#38bdf8"
+                          strokeWidth="2.5"
+                          strokeDasharray="7 5"
+                          strokeOpacity="0.9"
+                        />
+                        <circle
+                          cx={solution.bankBouncePoint.x}
+                          cy={solution.bankBouncePoint.y}
+                          r="6.5"
+                          fill="#f5cf65"
+                          fillOpacity="0.28"
+                          stroke="#f5cf65"
+                          strokeWidth="2"
+                        />
+                        <circle
+                          cx={solution.bankBouncePoint.x}
+                          cy={solution.bankBouncePoint.y}
+                          r="2.2"
+                          fill="#f5cf65"
+                        />
+                      </>
+                    ) : (
+                      <line
+                        x1={objectBall.x}
+                        y1={objectBall.y}
+                        x2={solution.pocket.position.x}
+                        y2={solution.pocket.position.y}
+                        stroke="#34d399"
+                        strokeWidth="2.5"
+                        strokeDasharray="8 6"
+                        strokeOpacity="0.88"
+                      />
+                    )}
 
                     {/* Cue ball -> Ghost ball aiming line */}
                     <line
@@ -570,11 +659,18 @@ export default function AimTrainerPage() {
             <section className="card-felt p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-cuegold-400">
-                    Repère calculé
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-cuegold-400">
+                      Repère calculé
+                    </p>
+                    {solution.isBankShot && solution.bankCushionLabel && (
+                      <span className="rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-300">
+                        Doublé · {solution.bankCushionLabel}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="mt-1 text-xl font-bold text-white">
-                    {solution.isImpossible ? 'Coup impossible' : solution.fractionLabel}
+                    {solution.fractionLabel}
                   </h2>
                 </div>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cuegold-500/50 bg-felt-800 text-cuegold-400">
@@ -597,16 +693,35 @@ export default function AimTrainerPage() {
                 </div>
               </div>
 
+              {solution.isBankShot && !solution.isImpossible && (
+                <p className="rounded-xl border border-sky-400/35 bg-sky-500/10 p-3 text-xs leading-relaxed text-sky-200">
+                  En jeu réel, l’angle de rebond varie légèrement selon la vitesse et l’effet : jouez à vitesse moyenne sans effet latéral.
+                </p>
+              )}
+
               {solution.isImpossible && solution.impossibleReason && (
                 <div className="space-y-2.5">
                   <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
                     {solution.impossibleReason}
                   </p>
+                  {!isBankActive && bankSolution && (
+                    <button
+                      type="button"
+                      onClick={() => setShotType('bank')}
+                      className="btn-gold w-full text-xs"
+                    >
+                      Tester en doublé ({bankSolution.bankCushionLabel} · {bankSolution.fraction})
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  )}
                   {bestPlayablePocket && (
                     <button
                       type="button"
-                      onClick={() => setPocketId(bestPlayablePocket.id)}
-                      className="btn-gold w-full text-xs"
+                      onClick={() => {
+                        setShotType('direct');
+                        setPocketId(bestPlayablePocket.id);
+                      }}
+                      className="btn-secondary w-full text-xs"
                     >
                       Viser la poche jouable ({bestPlayablePocket.label})
                       <ArrowRight className="h-4 w-4" />
